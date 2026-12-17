@@ -2,7 +2,7 @@
 
 FROM prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c AS prometheus
 FROM ghcr.io/prometheus/prometheus-mcp:v0.19.0-rc.0@sha256:5f482413be181560d454b88458f8e4ce65c0713501ef827d314ec267ebc71d84 AS prometheus-mcp
-FROM ghcr.io/l480/oura-exporter:0.5.8@sha256:de75e94fcc4ef8da7fc00c6f24fa6e20baee509ec7af110a122e607a8b0f81a9
+FROM ghcr.io/l480/oura-exporter:0.5.9@sha256:d95a0c39c63ecb7d710da4050fe20ad8e758c7bdbbc26a0aba111496e7d3d4f8
 ARG VERSION=0.0.0
 COPY --from=prometheus /bin/prometheus /bin/promtool /usr/local/bin/
 COPY --from=prometheus-mcp /bin/prometheus-mcp /usr/local/bin/
