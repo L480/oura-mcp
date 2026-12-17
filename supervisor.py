@@ -289,6 +289,7 @@ def backfill(
         *settings.binaries.promtool,
         "tsdb",
         "create-blocks-from",
+        "--max-block-duration=486h",
         "openmetrics",
         output,
         f"{settings.data_dir}/prometheus",

@@ -247,7 +247,7 @@ class BackfillTests(unittest.TestCase):
             self.calls.read_text().splitlines(),
             [
                 f"exporter backfill --start 2026-01-01 --end 2026-02-01 --output {om}",
-                f"promtool tsdb create-blocks-from openmetrics {om} {self.dir}/prometheus",
+                f"promtool tsdb create-blocks-from --max-block-duration=486h openmetrics {om} {self.dir}/prometheus",
             ],
         )
         self.assertFalse(Path(om).exists())
