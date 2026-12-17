@@ -1,0 +1,10 @@
+# No fixed upstream image yet (2026-12-17): shadow from the oura-exporter base, Go stdlib/x/net in prometheus + prometheus-mcp.
+CVE-2026-150246 exp:2027-01-15
+CVE-2026-78661 exp:2027-01-15
+CVE-2026-78669 exp:2027-01-15
+CVE-2026-97044 exp:2027-01-15
+CVE-2026-97047 exp:2027-01-15
+CVE-2026-97048 exp:2027-01-15
+CVE-2026-97049 exp:2027-01-15
+CVE-2026-97050 exp:2027-01-15
+CVE-2026-97053 exp:2027-01-15
