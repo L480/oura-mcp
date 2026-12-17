@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.23"
+          enable-cache: true
+      - run: uvx ruff@0.17.7 check .
+      - run: uvx ruff@0.17.7 format --check .
+
+  test:
+    name: Test (unittest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.23"
+          enable-cache: true
+      - run: uv run --python 3.14 --no-project python -m unittest discover -s tests
+
+  docker:
+    name: Docker build (smoke test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: oura-mcp:ci
+          build-args: VERSION=0.0.0-ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Scan the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: oura-mcp:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Smoke test without a token
+        run: |
+          code=0
+          start=${SECONDS}
+          output=$(docker run --rm --name oura-mcp-ci-notoken -e OURA_CLIENT_ID=ci oura-mcp:ci 2>&1) || code=$?
+          echo "${output}"
+          test "${code}" = "1"
+          grep -q 'https://cloud.ouraring.com/oauth/authorize' <<< "${output}"
+          test $((SECONDS - start)) -lt 30
+      - name: Smoke test with a stored token
+        run: |
+          data="$(mktemp -d)"
+          printf '%s' '{"access_token":"ci","refresh_token":"ci","expires_at":"2099-01-01T00:00:00+00:00","client_id":"ci"}' > "${data}/oauth_token.json"
+          sudo chown -R 6872:6872 "${data}"
+          sudo chmod 700 "${data}"
+          trap 'docker logs oura-mcp-ci; docker rm -f oura-mcp-ci' EXIT
+          docker run -d --name oura-mcp-ci \
+            --read-only --cap-drop=ALL --security-opt no-new-privileges \
+            -p 8080:8080 -v "${data}:/data" \
+            -e OURA_CLIENT_ID=ci -e OURA_API_BASE_URL=http://127.0.0.1:9 \
+            oura-mcp:ci
+          healthy=false
+          for _ in $(seq 1 60); do
+            if docker exec oura-mcp-ci python /usr/local/lib/oura-mcp/supervisor.py --healthcheck; then
+              healthy=true
+              break
+            fi
+            sleep 1
+          done
+          test "${healthy}" = true
+          test "$(docker exec oura-mcp-ci id -u)" = "6872"
+          python3 tests/mcp_smoke.py http://127.0.0.1:8080/mcp
+          docker exec oura-mcp-ci python -c '
+          import json, urllib.request
+          flags = json.load(urllib.request.urlopen("http://127.0.0.1:9090/api/v1/status/flags"))["data"]
+          assert flags["web.enable-remote-write-receiver"] == "true", flags
+          assert flags["web.enable-admin-api"] == "false", flags
+          assert flags["web.enable-lifecycle"] == "false", flags
+          req = urllib.request.Request("http://127.0.0.1:9090/api/v1/admin/tsdb/snapshot", method="POST")
+          try:
+              urllib.request.urlopen(req)
+          except urllib.error.HTTPError as error:
+              assert error.code in (404, 405) or b"admin APIs disabled" in error.read(), error.code
+          else:
+              raise SystemExit("admin API answered")
+          '
+          start=${SECONDS}
+          docker stop oura-mcp-ci
+          test $((SECONDS - start)) -lt 5
+      - name: Smoke test backfill
+        run: |
+          data="$(mktemp -d)"
+          printf '%s' '{"access_token":"ci","refresh_token":"ci","expires_at":"2099-01-01T00:00:00+00:00","client_id":"ci"}' > "${data}/oauth_token.json"
+          sudo chown -R 6872:6872 "${data}"
+          sudo chmod 700 "${data}"
+          code=0
+          docker run --rm --name oura-mcp-ci-backfill \
+            --read-only --cap-drop=ALL --security-opt no-new-privileges \
+            -v "${data}:/data" \
+            -e OURA_CLIENT_ID=ci -e OURA_API_BASE_URL=http://127.0.0.1:9 \
+            oura-mcp:ci backfill --start "$(date -u -d yesterday +%F)" || code=$?
+          test "${code}" != "0"
+          sudo test ! -e "${data}/backfill.om"
+
+  hadolint:
+    name: Hadolint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+  trivy:
+    name: Trivy filesystem scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: sarif
+          output: trivy-results.sarif
+      # SARIF upload needs a public repo or GitHub Advanced Security.
+      - if: always() && !github.event.repository.private
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-results.sarif
