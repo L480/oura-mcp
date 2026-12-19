@@ -28,6 +28,8 @@ ARG PROMETHEUS_MCP_COMMIT=7c35348e536816c4b793366b0268825dc66b05b1
 WORKDIR /src
 RUN git clone -q --depth 1 --branch "v${PROMETHEUS_MCP_VERSION}" https://github.com/prometheus/prometheus-mcp . \
     && test "$(git rev-parse HEAD)" = "${PROMETHEUS_MCP_COMMIT}" \
+    && make docs \
+    && test -d cmd/prometheus-mcp/external/docs/docs \
     && go get golang.org/x/net@v0.64.0 \
     && v=github.com/prometheus/common/version \
     && go build -trimpath -o /bin/ \
