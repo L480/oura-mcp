@@ -36,7 +36,7 @@ RUN git clone -q --depth 1 --branch "v${PROMETHEUS_MCP_VERSION}" https://github.
         -ldflags "-s -w -X ${v}.Version=${PROMETHEUS_MCP_VERSION} -X ${v}.Revision=${PROMETHEUS_MCP_COMMIT} -X ${v}.Branch=HEAD" \
         ./cmd/prometheus-mcp
 
-FROM ghcr.io/l480/oura-exporter:0.5.10@sha256:24099cbe69e59c9fb7090eba3265cb1298f1762d50afb95651a76166e8839d32
+FROM ghcr.io/l480/oura-exporter:0.5.11@sha256:d99260ff0a7938360b91408279efcc5d6e86c95a899c0fca9812c33630ca6cbf
 ARG VERSION=0.0.0
 COPY --from=prometheus /bin/prometheus /bin/promtool /usr/local/bin/
 COPY --from=prometheus-mcp /bin/prometheus-mcp /usr/local/bin/
