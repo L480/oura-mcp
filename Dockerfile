@@ -2,7 +2,7 @@
 
 # Built from source because the upstream binaries ship Go < 1.27.5 and x/net < 0.64.0
 # (CVE-2026-97044 and others). Go back to the upstream images once they are fixed.
-FROM golang:1.27.5-trixie@sha256:261318a21dda88645cf53c3b637541e430b830b17fe6254b4efad80d352934d2 AS go
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
